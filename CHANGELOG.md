@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - `inspect --web` opens a local page where you can browse servers and tools, use suggestions, and save pins after you confirm them. Text and JSON inspect stay the same.
 
