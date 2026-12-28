@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mcp-argpin"
-version = "0.1.0"
+version = "0.2.0"
 description = "Pin MCP tool arguments so the model cannot choose values that belong to you"
 readme = "README.md"
 license = "MIT"
