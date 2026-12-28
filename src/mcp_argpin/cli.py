@@ -45,6 +45,9 @@ def build_parser() -> argparse.ArgumentParser:
     inspect.add_argument("--timeout", type=float, default=25.0, help="Per-server timeout in seconds")
     inspect.add_argument("--only", help="Comma-separated server names to inspect")
     inspect.add_argument("--profile", help="Read original servers from a wrap profile")
+    inspect.add_argument("--web", action="store_true", help="Open a local page to choose and save pins")
+    inspect.add_argument("--no-open", action="store_true", help="With --web, print the URL and do not open a browser")
+    inspect.add_argument("--port", type=int, default=0, help="With --web, port to listen on (0 picks a free port)")
 
     pin = sub.add_parser("pin", help="Store a pinned argument value")
     _add_pins_flag(pin)
@@ -124,6 +127,22 @@ async def _cmd_inspect(args: argparse.Namespace) -> int:
         only=parse_name_list(args.only) or None,
         profile=args.profile,
     )
+    if args.web:
+        if args.json:
+            print("mcp-argpin: use --web or --json, not both", file=sys.stderr)
+            return 2
+        from mcp_argpin.inspect_web import run_inspect_web
+
+        try:
+            return run_inspect_web(
+                report,
+                pins_path=args.pins,
+                port=args.port,
+                open_browser=not args.no_open,
+            )
+        except KeyboardInterrupt:
+            print("Stopped the inspect page. Pins were not changed unless you saved them.")
+            return 0
     if args.json:
         sys.stdout.write(dumps_report(report))
     else:
