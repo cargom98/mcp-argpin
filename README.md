@@ -43,6 +43,17 @@ mcp-argpin inspect --config ~/.cursor/mcp.json --json
 
 Remote HTTP servers are listed and skipped. Connecting to them is optional and out of scope for this version.
 
+To choose pins in a browser:
+
+```bash
+mcp-argpin inspect --config ~/.cursor/mcp.json --web
+mcp-argpin inspect --client kiro --web
+```
+
+`--web` starts a local page on `127.0.0.1`, prints the URL, and opens a browser. Use `--no-open` to print the URL only, and `--port` to pick a port. The page works with the same `--config` and `--client` paths as text inspect, including Kiro's `~/.kiro/settings/mcp.json` or a workspace `.kiro/settings/mcp.json`.
+
+On the page you can move between servers and tools, filter to suggested arguments, and fill a value from schema hints such as defaults, enums, or examples. Suggestions never select or save a pin. Check the arguments you want, enter or pick a value, then confirm. Saving writes through the same pin-file rules as `mcp-argpin pin`: user-only permissions, secret-looking names and values refused, and logs that omit pinned values. Stop the page with Ctrl+C. Then wrap as usual.
+
 ### 2. Pin the values that belong to you
 
 ```bash
@@ -130,7 +141,7 @@ After both wraps, the client starts `mcptidy serve`. mcptidy starts each `mcp-ar
 
 | Command | Purpose |
 | --- | --- |
-| `inspect` | Connect to configured servers and list tool arguments |
+| `inspect` | Connect to configured servers and list tool arguments. `--web` opens a local page for choosing pins |
 | `pin` / `unpin` / `pins` | Edit the pin file |
 | `wrap` / `unwrap` | Rewrite or restore `mcp.json` |
 | `serve` | Run the stdio proxy for one wrapped server |

@@ -6,6 +6,7 @@ import copy
 from typing import Any
 
 from mcp_argpin.log import get_logger
+from mcp_argpin.pins import looks_like_secret_value
 
 log = get_logger("mcp_argpin.schema")
 
@@ -135,9 +136,57 @@ def argument_rows(schema: dict[str, Any] | None, pins: dict[str, Any]) -> list[d
                 "required": name in required,
                 "suggested": is_scope_name(name),
                 "pinned": name in applied,
+                "description": field_schema.get("description"),
+                "suggestions": schema_value_suggestions(field_schema),
             }
         )
     return rows
+
+
+def schema_value_suggestions(field_schema: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Return schema-provided value hints. These are suggestions only."""
+
+    if not isinstance(field_schema, dict):
+        return []
+    found: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def _add(value: Any, source: str) -> None:
+        if isinstance(value, (dict, list)):
+            return
+        if value is not None and not isinstance(value, (str, int, float, bool)):
+            return
+        if looks_like_secret_value(value):
+            return
+        key = json_suggestion_key(value)
+        if key in seen:
+            return
+        seen.add(key)
+        found.append({"value": value, "source": source})
+
+    if "const" in field_schema:
+        _add(field_schema.get("const"), "const")
+    enum = field_schema.get("enum")
+    if isinstance(enum, list):
+        for item in enum:
+            _add(item, "enum")
+    if "default" in field_schema:
+        _add(field_schema.get("default"), "default")
+    examples = field_schema.get("examples")
+    if isinstance(examples, list):
+        for item in examples:
+            _add(item, "example")
+    if "example" in field_schema:
+        _add(field_schema.get("example"), "example")
+    return found
+
+
+def json_suggestion_key(value: Any) -> str:
+    if isinstance(value, bool):
+        return f"bool:{value}"
+    if value is None:
+        return "null"
+    return f"{type(value).__name__}:{value}"
 
 
 def is_scope_name(name: str) -> bool:
