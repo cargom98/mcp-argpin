@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import json
 import secrets
+import socketserver
 import threading
 import webbrowser
 from dataclasses import dataclass
@@ -28,6 +29,20 @@ from mcp_argpin.pins import (
 log = get_logger("mcp_argpin.inspect_web")
 
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+class _LoopbackHTTPServer(ThreadingHTTPServer):
+    """Bind localhost without a reverse-DNS lookup.
+
+    HTTPServer.server_bind calls socket.getfqdn(), which can stall for tens of
+    seconds on some macOS Python builds before the page URL is printed.
+    """
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = str(host)
+        self.server_port = int(port)
 
 
 def build_page_model(report: dict[str, Any], pins: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -233,7 +248,7 @@ def start_inspect_web(
     token = secrets.token_urlsafe(24)
     state = _InspectState(report=report, pins_path=pins_path, token=token)
     handler = _make_handler(state)
-    httpd = ThreadingHTTPServer((host, port), handler)
+    httpd = _LoopbackHTTPServer((host, port), handler)
     bound_host, bound_port = httpd.server_address[:2]
     thread = threading.Thread(target=httpd.serve_forever, name="mcp-argpin-inspect-web", daemon=True)
     thread.start()

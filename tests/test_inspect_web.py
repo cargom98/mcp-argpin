@@ -3,9 +3,11 @@ from __future__ import annotations
 import json
 import logging
 import os
+import socket
 import stat
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -151,6 +153,24 @@ def test_save_inspect_pins_is_all_or_nothing(argpin_home):
     assert "repo" not in data["servers"]["github"]["*"]
 
 
+def test_inspect_web_bind_does_not_wait_for_reverse_dns(monkeypatch):
+    from mcp_argpin.inspect_web import start_inspect_web
+
+    def slow_getfqdn(host: str) -> str:
+        time.sleep(2)
+        return host
+
+    monkeypatch.setattr(socket, "getfqdn", slow_getfqdn)
+    started = time.time()
+    server = start_inspect_web({"servers": []}, pins_path=None, host="127.0.0.1", port=0)
+    try:
+        assert time.time() - started < 1
+        assert server.host == "127.0.0.1"
+        assert server.port > 0
+    finally:
+        server.stop()
+
+
 def test_inspect_web_http_save_and_token_guard(tmp_path, argpin_home, python_cmd):
     from mcp_argpin.inspect_web import start_inspect_web
 
@@ -221,19 +241,38 @@ def test_cli_inspect_web_serves_page_without_writing_pins(tmp_path, argpin_home,
         text=True,
         env=env,
     )
+    lines: list[str] = []
+
+    def _read_stdout() -> None:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            lines.append(line)
+
+    reader = threading.Thread(target=_read_stdout, daemon=True)
+    reader.start()
     try:
         url = ""
-        deadline = time.time() + 25
-        assert proc.stdout is not None
+        deadline = time.time() + 20
         while time.time() < deadline:
-            line = proc.stdout.readline()
-            if "http://127.0.0.1:" in line:
-                url = line.strip().split()[-1]
+            for line in list(lines):
+                if "http://127.0.0.1:" in line:
+                    url = line.strip().split()[-1]
+                    break
+            if url:
                 break
             if proc.poll() is not None:
+                reader.join(timeout=1)
                 stderr = proc.stderr.read() if proc.stderr else ""
-                raise AssertionError(f"inspect --web exited early: {stderr}")
-        assert url.startswith("http://127.0.0.1:")
+                raise AssertionError(
+                    "inspect --web exited early: "
+                    + stderr
+                    + "\nstdout:\n"
+                    + "".join(lines)
+                )
+            time.sleep(0.05)
+        assert url.startswith("http://127.0.0.1:"), (
+            "inspect --web did not print a localhost URL.\nstdout:\n" + "".join(lines)
+        )
         html = urllib.request.urlopen(url, timeout=5).read().decode("utf-8")
         assert "create_issue" in html
         assert "owner" in html
@@ -245,6 +284,7 @@ def test_cli_inspect_web_serves_page_without_writing_pins(tmp_path, argpin_home,
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait(timeout=5)
+        reader.join(timeout=1)
 
 
 def test_cli_inspect_without_web_keeps_text_output(tmp_path, argpin_home, python_cmd, capsys):
