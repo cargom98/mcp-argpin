@@ -8,11 +8,21 @@ This is part 3 of a series. [fastmcp-apikey-oauth](https://github.com/cargom98/f
 
 ## Installation
 
-Python 3.11+ is required. This first version is installed from the repository. It is not published to PyPI.
+Python 3.11+ is required. Install the published package from PyPI:
 
 ```bash
-pip install git+https://github.com/cargom98/mcp-argpin.git
+pip install mcp-argpin
 ```
+
+If `pip` is not on your PATH, use `python3 -m pip install mcp-argpin` on macOS and Linux, or `py -m pip install mcp-argpin` on Windows.
+
+Upgrade an existing install:
+
+```bash
+pip install --upgrade mcp-argpin
+```
+
+Use the same `python3 -m pip` or `py -m pip` form for the upgrade if that is how you installed.
 
 From a checkout:
 
@@ -82,7 +92,7 @@ mcp-argpin unwrap --config ~/.cursor/mcp.json
 }
 ```
 
-Install the CLI so the MCP client can start `mcp-argpin`. This version is not on PyPI, so wrap does not write a `uvx` launcher.
+Install the CLI so the MCP client can start `mcp-argpin`. Wrap writes `mcp-argpin` as the command, so that executable must be on PATH.
 
 The original file is saved under `~/.mcp-argpin/backups/` and in `~/.mcp-argpin/profiles/default.json`. Writes are atomic and user-only. Symlinked config files are refused. `unwrap` restores the original `mcp.json`.
 
