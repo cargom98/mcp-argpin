@@ -1,0 +1,148 @@
+"""Rewrite tool schemas and apply pinned argument values."""
+
+from __future__ import annotations
+
+import copy
+from typing import Any
+
+from mcp_argpin.log import get_logger
+
+log = get_logger("mcp_argpin.schema")
+
+SCOPE_NAMES = frozenset(
+    {
+        "project",
+        "project_id",
+        "projectid",
+        "tenant",
+        "tenant_id",
+        "tenantid",
+        "account",
+        "account_id",
+        "accountid",
+        "owner",
+        "repo",
+        "repository",
+        "organization",
+        "org",
+        "org_id",
+        "workspace",
+        "workspace_id",
+        "namespace",
+        "root",
+        "root_path",
+        "rootpath",
+        "path",
+        "directory",
+        "cwd",
+        "bucket",
+        "region",
+        "cluster",
+        "subscription",
+        "team",
+        "group",
+    }
+)
+
+
+class ArgumentError(ValueError):
+    """A tools/call payload cannot be forwarded."""
+
+
+def schema_properties(schema: dict[str, Any] | None) -> dict[str, Any]:
+    if not isinstance(schema, dict):
+        return {}
+    properties = schema.get("properties")
+    return properties if isinstance(properties, dict) else {}
+
+
+def schema_required(schema: dict[str, Any] | None) -> list[str]:
+    if not isinstance(schema, dict):
+        return []
+    required = schema.get("required")
+    if not isinstance(required, list):
+        return []
+    return [str(item) for item in required]
+
+
+def applicable_pins(schema: dict[str, Any] | None, pins: dict[str, Any]) -> dict[str, Any]:
+    """Keep pins whose names are declared as top-level properties on this tool."""
+
+    declared = schema_properties(schema)
+    if not declared:
+        return {}
+    return {name: value for name, value in pins.items() if name in declared}
+
+
+def strip_pinned_arguments(schema: dict[str, Any] | None, pins: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of ``schema`` with pinned top-level arguments removed."""
+
+    rewritten = copy.deepcopy(schema) if isinstance(schema, dict) else {"type": "object", "properties": {}}
+    applied = applicable_pins(rewritten, pins)
+    if not applied:
+        return rewritten
+    properties = rewritten.get("properties")
+    if isinstance(properties, dict):
+        for name in applied:
+            properties.pop(name, None)
+    required = rewritten.get("required")
+    if isinstance(required, list):
+        rewritten["required"] = [item for item in required if item not in applied]
+    return rewritten
+
+
+def apply_pins(
+    *,
+    tool: str,
+    schema: dict[str, Any] | None,
+    arguments: dict[str, Any] | None,
+    pins: dict[str, Any],
+) -> dict[str, Any]:
+    """Drop caller values for pinned names, insert the pinned values, and reject undeclared keys."""
+
+    incoming = {} if arguments is None else arguments
+    if not isinstance(incoming, dict):
+        raise ArgumentError("arguments must be a JSON object")
+    declared = schema_properties(schema)
+    applied = applicable_pins(schema, pins)
+    unknown = [key for key in incoming if key not in declared]
+    if unknown:
+        raise ArgumentError("undeclared arguments: " + ", ".join(sorted(unknown)))
+    forwarded: dict[str, Any] = {}
+    for key, value in incoming.items():
+        if key in applied:
+            log.info("overwrote pinned argument %s on tool %s", key, tool)
+            continue
+        forwarded[key] = value
+    for key, value in applied.items():
+        if key not in incoming:
+            log.info("applied pinned argument %s on tool %s", key, tool)
+        forwarded[key] = value
+    return forwarded
+
+
+def argument_rows(schema: dict[str, Any] | None, pins: dict[str, Any]) -> list[dict[str, Any]]:
+    properties = schema_properties(schema)
+    required = set(schema_required(schema))
+    applied = applicable_pins(schema, pins)
+    rows: list[dict[str, Any]] = []
+    for name, field in properties.items():
+        field_schema = field if isinstance(field, dict) else {}
+        rows.append(
+            {
+                "name": name,
+                "type": field_schema.get("type"),
+                "required": name in required,
+                "suggested": is_scope_name(name),
+                "pinned": name in applied,
+            }
+        )
+    return rows
+
+
+def is_scope_name(name: str) -> bool:
+    lowered = name.lower().replace("-", "_")
+    if lowered in SCOPE_NAMES:
+        return True
+    compact = lowered.replace("_", "")
+    return compact in SCOPE_NAMES
