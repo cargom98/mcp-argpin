@@ -6,6 +6,8 @@ Pin MCP tool arguments so the model cannot choose values that belong to you.
 
 This is part 3 of a series. [fastmcp-apikey-oauth](https://github.com/cargom98/fastmcp-apikey-oauth) kept API keys out of `mcp.json`. [mcptidy](https://github.com/cargom98/mcptidy) reduced tool-catalog token bloat. `mcp-argpin` keeps scope values such as `owner` and `repo` out of the model's hands on servers you did not write.
 
+Read the full design rationale and threat model in [Pin MCP Tool Arguments With mcp-argpin](https://www.gomezmera.io/blog/pin-mcp-tool-arguments-with-mcp-argpin/) on gomezmera.io.
+
 ## Installation
 
 Python 3.11+ is required. Install the published package from PyPI:
